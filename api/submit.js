@@ -1,6 +1,6 @@
 'use strict';
-const { getApps, initializeApp, cert } = require('firebase-admin/app');
-const { getFirestore, FieldValue, Timestamp } = require('firebase-admin/firestore');
+const {configured,verifyChallenge} = require('./_challenge');
+const {save} = require('./_firestore');
 const schemas = require('./schema.json');
 
 function validateAnswers(survey, answers) {
@@ -31,46 +31,29 @@ function validateAnswers(survey, answers) {
   return normalized;
 }
 
-function database() {
-  if (!getApps().length) {
-    const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
-    initializeApp({credential: cert(serviceAccount)});
-  }
-  return getFirestore();
-}
-
-async function verifyTurnstile(token) {
-  const body = new URLSearchParams({secret:process.env.TURNSTILE_SECRET_KEY,response:token});
-  const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
-    method:'POST',body,signal:AbortSignal.timeout(7000)
-  });
-  if (!response.ok) return false;
-  const result = await response.json();
-  return result.success === true && (!result.hostname || result.hostname === new URL(process.env.ALLOWED_ORIGIN || 'https://dagbetche.vercel.app').hostname);
-}
-
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control','no-store');
   res.setHeader('Content-Type','application/json; charset=utf-8');
   res.setHeader('X-Content-Type-Options','nosniff');
   if (req.method !== 'POST') {res.setHeader('Allow','POST');return res.status(405).json({saved:false,message:'Méthode refusée'});}
-  if (!process.env.FIREBASE_SERVICE_ACCOUNT_JSON || !process.env.TURNSTILE_SECRET_KEY || !process.env.TURNSTILE_SITE_KEY) return res.status(503).json({saved:false,message:'Collecte temporairement indisponible'});
+  if (!configured()) return res.status(503).json({saved:false,message:'Collecte temporairement indisponible'});
   const allowedOrigin = process.env.ALLOWED_ORIGIN || 'https://dagbetche.vercel.app';
   if (req.headers.origin !== allowedOrigin) return res.status(403).json({saved:false,message:'Origine non autorisée'});
   if (!String(req.headers['content-type'] || '').startsWith('application/json')) return res.status(415).json({saved:false,message:'Format invalide'});
   if (Number(req.headers['content-length'] || 0) > 30000) return res.status(413).json({saved:false,message:'Réponse trop volumineuse'});
   let body = req.body;
   try { if (typeof body === 'string') body = JSON.parse(body); } catch {return res.status(400).json({saved:false,message:'Données invalides'});}
-  if (!body || typeof body !== 'object' || Array.isArray(body) || body.ageConfirmed !== true || body.consent !== true || body.website !== '' || typeof body.turnstileToken !== 'string' || body.turnstileToken.length < 10 || body.turnstileToken.length > 4096) return res.status(400).json({saved:false,message:'Données ou consentement invalides'});
+  if (!body || typeof body !== 'object' || Array.isArray(body) || !['jeunes','pros'].includes(body.survey) || body.website !== '' ||
+      body.ageConfirmed !== true || body.consent !== true) return res.status(400).json({saved:false,message:'Données ou consentement invalides'});
   const answers = validateAnswers(body.survey, body.answers);
   if (!answers) return res.status(400).json({saved:false,message:'Réponses incomplètes ou invalides'});
   try {
-    const human = await verifyTurnstile(body.turnstileToken);
+    const human = verifyChallenge(body.survey,body.challenge,body.captcha);
     if (!human) return res.status(403).json({saved:false,message:'Vérification anti-abus refusée'});
     const collection = body.survey === 'jeunes' ? 'enquete_jeunes' : 'enquete_professionnels';
-    const expiration = Timestamp.fromDate(new Date(Date.now() + 90*24*60*60*1000));
-    await database().collection(collection).add({ answers, submittedAt:FieldValue.serverTimestamp(), deleteAfter: expiration, consentVersion:'2026-10-27', adultSelfDeclared:true });
-    return res.status(201).json({saved:true});
+    const test = Object.values(answers).includes('TEST - EXCLURE DE L ETUDE');
+    await save(collection,body.challenge.split('.')[2],answers,test);
+    return res.status(201).json({saved:true,test});
   } catch (err) {
     // Do not log answers, authorization headers, user IP or sensitive request body.
     console.error('survey_submission_failed',err?.code || 'internal_error');

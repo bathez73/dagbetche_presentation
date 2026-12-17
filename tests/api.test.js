@@ -8,25 +8,21 @@ const schemas = require('../api/schema.json');
 function handlerWithFakes({captchaOk = true} = {}) {
  const source = fs.readFileSync(path.join(__dirname,'../api/submit.js'),'utf8');
  const writes=[];
- const fakeDb = {collection(name){return {async add(value){writes.push({collection:name,value});}};}};
- const firebase = {
-  app: {getApps:()=>[], initializeApp:()=>{}, cert:x=>x},
-  firestore: {getFirestore:()=>fakeDb, FieldValue:{serverTimestamp:()=>'<timestamp>'}, Timestamp:{fromDate: d=>d.toISOString()}}
+ const fakeRequire = mod => {
+   if(mod==='./_challenge')return {configured:()=>true,verifyChallenge:()=>captchaOk};
+   if(mod==='./_firestore')return {save:async(collection,id,answers,test)=>
+     writes.push({collection,value:{answers,test}})};
+   if(mod==='./schema.json')return schemas;
+   throw new Error(mod);
  };
- const fakeRequire=(mod)=>{
-  if(mod==='firebase-admin/app')return firebase.app;
-  if(mod==='firebase-admin/firestore')return firebase.firestore;
-  if(mod==='./schema.json')return schemas;
-  throw new Error(`unexpected require ${mod}`);
- };
- const context={module:{exports:{}},require:fakeRequire,process:{env:{FIREBASE_SERVICE_ACCOUNT_JSON:'{"project_id":"demo"}',TURNSTILE_SECRET_KEY:'secret',TURNSTILE_SITE_KEY:'site',ALLOWED_ORIGIN:'https://dagbetche.vercel.app'}},URL,URLSearchParams,Date,Number,JSON,String,Object,Array,Set,console,AbortSignal,fetch:async()=>({ok:true,json:async()=>({success:captchaOk,hostname:'dagbetche.vercel.app'})})};
+ const context={module:{exports:{}},require:fakeRequire,process:{env:{}},console};
  vm.runInNewContext(source,context,{filename:'submit.js'});
  return {handler:context.module.exports,writes};
 }
 function validRequest(survey='jeunes') {
  const answers={};
  for(const [key,rule] of Object.entries(schemas[survey]))answers[key]= rule.type==='text'?'':rule.type==='multi'?[]:''; answers.q1 = schemas[survey].q1.type === 'multi' ? [schemas[survey].q1.allowed[0]] : schemas[survey].q1.allowed[0];
- return {method:'POST',headers:{origin:'https://dagbetche.vercel.app','content-type':'application/json','content-length':'250'},body:{survey,answers,ageConfirmed:true,consent:true,website:'',turnstileToken:'test-token-valid'}};
+ return {method:'POST',headers:{origin:'https://dagbetche.vercel.app','content-type':'application/json','content-length':'250'},body:{survey,answers,ageConfirmed:true,consent:true,website:'',challenge:'demo.123.nonce.mac',captcha:'ABCDE'}};
 }
 async function call(handler, req) {
  const res={code:200,header:{},setHeader(key,value){this.header[key]=value;return this;},status(code){this.code=code;return this;},json(body){this.body=body;return this;}};
@@ -38,8 +34,8 @@ test('une réponse valide est enregistrée uniquement après challenge', async()
  const res=await call(handler,validRequest());
  assert.equal(res.code,201);assert.equal(res.body.saved,true);
  assert.equal(writes.length,1);assert.equal(writes[0].collection,'enquete_jeunes');
- assert.equal(writes[0].value.adultSelfDeclared,true);
- assert.ok(!('turnstileToken' in writes[0].value));
+ assert.equal(writes[0].value.test,false);
+ assert.ok(!('captcha' in writes[0].value));
 });
 test('aucune donnée si le consentement manque, ou si origine externe',async()=>{
  const {handler,writes}=handlerWithFakes();

@@ -7,7 +7,15 @@
   const status = document.getElementById('form-status');
   const success = document.getElementById('success');
   const captchaContainer = document.getElementById('captcha');
-  let captchaId = null;
+  const answer = document.createElement('input');
+  answer.autocomplete = 'off';
+  answer.required = true;
+  answer.maxLength = 5;
+  answer.setAttribute('aria-label','Code de vérification à cinq caractères');
+  const refresh = document.createElement('button');
+  refresh.type = 'button';
+  refresh.textContent = 'Changer le code';
+  refresh.addEventListener('click', () => init());
   let captchaToken = '';
   let enabled = false;
   let busy = false;
@@ -17,42 +25,32 @@
     status.className = 'status ' + kind;
   }
   function updateSubmit() { button.disabled = !enabled || !captchaToken || busy; }
-  function resetCaptcha() {
+  async function init(retry = false) {
+    enabled = false;
     captchaToken = '';
-    if (captchaId !== null && window.turnstile) window.turnstile.reset(captchaId);
+    answer.value = '';
+    refresh.disabled = true;
     updateSubmit();
-  }
-
-  async function init() {
-    let configured = false;
     try {
-      const response = await fetch('/api/survey-config', { cache: 'no-store', credentials: 'omit' });
-      if (!response.ok) throw new Error('configuration indisponible');
+      const response = await fetch('/api/survey-config?survey=' + encodeURIComponent(form.dataset.survey),
+        {cache:'no-store',credentials:'omit'});
       const config = await response.json();
-      if (!config.enabled || !config.siteKey) throw new Error('configuration incomplète');
-      configured = true;
-      const script = document.createElement('script');
-      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-      script.async = true;
-      await new Promise((resolve, reject) => {
-        script.onerror = reject;
-        script.onload = resolve;
-        document.head.appendChild(script);
-      });
-      if (!window.turnstile) throw new Error('Turnstile indisponible');
-      captchaId = window.turnstile.render(captchaContainer, {
-        sitekey: config.siteKey,
-        theme: 'light',
-        callback: token => { captchaToken = token; enabled = true; updateSubmit(); message('Service disponible. Vous pouvez envoyer vos réponses.', 'ok'); },
-        'expired-callback': () => { captchaToken = ''; updateSubmit(); message('Veuillez renouveler la vérification anti-abus.', 'error'); },
-        'error-callback': () => { captchaToken = ''; updateSubmit(); message('Vérification indisponible. Réessayez.', 'error'); }
-      });
-    } catch (error) {
-      enabled = false;
+      if (!response.ok || !config.enabled || !config.image || !config.token) throw new Error();
+      const image = document.createElement('img');
+      image.alt = 'Code de vérification';
+      image.src = config.image;
+      const label = document.createElement('label');
+      label.append('Recopiez les 5 caractères du code (valable 10 minutes)', answer);
+      captchaContainer.replaceChildren(image, label, refresh);
+      captchaToken = config.token;
+      enabled = true;
+      if (!retry) message('La collecte est ouverte.');
+    } catch {
+      captchaContainer.replaceChildren(refresh);
+      message('Vérification indisponible. Réessayez plus tard.', 'error');
+    } finally {
+      refresh.disabled = false;
       updateSubmit();
-      message(configured
-        ? 'La vérification anti-abus est indisponible. Vérifiez votre connexion puis rechargez la page.'
-        : 'La collecte n’est pas encore configurée. Aucune réponse ne peut être transmise pour le moment.', 'error');
     }
   }
 
@@ -87,7 +85,7 @@
       ageConfirmed: true,
       consent: true,
       website: data.get('website') || '',
-      turnstileToken: captchaToken
+      challenge: captchaToken, captcha: answer.value.trim()
     };
   }
 
@@ -97,6 +95,7 @@
     const payload = buildAnswers();
     if (!payload) return;
     busy = true;
+    refresh.disabled = true;
     updateSubmit();
     message('Envoi sécurisé de vos réponses…');
     try {
@@ -112,7 +111,7 @@
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (error) {
       message('Enregistrement non confirmé : ' + (error.message || 'une erreur est survenue') + '. Vos réponses n’ont pas été confirmées. Réessayez.', 'error');
-      resetCaptcha();
+      await init(true);
     } finally { busy = false; updateSubmit(); }
   });
   init();

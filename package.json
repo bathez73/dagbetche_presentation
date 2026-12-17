@@ -1,8 +1,15 @@
 {
   "name": "dagbetche-enquetes",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
-  "engines": {"node": ">=22"},
-  "dependencies": {"firebase-admin": "14.5.0"},
-  "scripts": {"test": "node --test tests/*.test.js"}
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@vercel/oidc": "^3.0.0",
+    "svg-captcha": "1.4.0"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
 }

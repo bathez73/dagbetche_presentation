@@ -1,9 +1,11 @@
 'use strict';
-module.exports = async function handler(req, res) {
-  res.setHeader('Cache-Control', 'no-store, max-age=0');
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); return res.status(405).json({error:'method_not_allowed'}); }
-  const enabled = Boolean(process.env.FIREBASE_SERVICE_ACCOUNT_JSON && process.env.TURNSTILE_SITE_KEY && process.env.TURNSTILE_SECRET_KEY);
-  return res.status(200).json({ enabled, siteKey: enabled ? process.env.TURNSTILE_SITE_KEY : null });
+const {configured,mint} = require('./_challenge');
+module.exports = (req,res) => {
+  res.setHeader('Cache-Control','no-store, max-age=0');
+  if (req.method !== 'GET') return res.status(405).json({enabled:false});
+  if (!configured()) return res.status(200).json({enabled:false});
+  const survey = req.query.survey;
+  if (!survey) return res.status(200).json({enabled:true});
+  if (!['jeunes','pros'].includes(survey)) return res.status(400).json({enabled:false});
+  return res.status(200).json({enabled:true,...mint(survey)});
 };
