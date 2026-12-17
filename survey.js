@@ -24,30 +24,35 @@
   }
 
   async function init() {
+    let configured = false;
     try {
       const response = await fetch('/api/survey-config', { cache: 'no-store', credentials: 'omit' });
       if (!response.ok) throw new Error('configuration indisponible');
       const config = await response.json();
       if (!config.enabled || !config.siteKey) throw new Error('configuration incomplète');
+      configured = true;
       const script = document.createElement('script');
       script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
       script.async = true;
-      script.onerror = () => message('La vérification anti-abus est inaccessible. Vérifiez votre connexion ou réessayez plus tard.', 'error');
-      script.onload = () => {
-        if (!window.turnstile) return message('La vérification anti-abus ne s’est pas chargée.', 'error');
-        captchaId = window.turnstile.render(captchaContainer, {
-          sitekey: config.siteKey,
-          theme: 'light',
-          callback: token => { captchaToken = token; enabled = true; updateSubmit(); message('Service disponible. Vous pouvez envoyer vos réponses.', 'ok'); },
-          'expired-callback': () => { captchaToken = ''; updateSubmit(); message('Veuillez renouveler la vérification anti-abus.', 'error'); },
-          'error-callback': () => { captchaToken = ''; updateSubmit(); message('Vérification indisponible. Réessayez.', 'error'); }
-        });
-      };
-      document.head.appendChild(script);
+      await new Promise((resolve, reject) => {
+        script.onerror = reject;
+        script.onload = resolve;
+        document.head.appendChild(script);
+      });
+      if (!window.turnstile) throw new Error('Turnstile indisponible');
+      captchaId = window.turnstile.render(captchaContainer, {
+        sitekey: config.siteKey,
+        theme: 'light',
+        callback: token => { captchaToken = token; enabled = true; updateSubmit(); message('Service disponible. Vous pouvez envoyer vos réponses.', 'ok'); },
+        'expired-callback': () => { captchaToken = ''; updateSubmit(); message('Veuillez renouveler la vérification anti-abus.', 'error'); },
+        'error-callback': () => { captchaToken = ''; updateSubmit(); message('Vérification indisponible. Réessayez.', 'error'); }
+      });
     } catch (error) {
       enabled = false;
       updateSubmit();
-      message('La collecte n’est pas encore configurée. Aucune réponse ne peut être transmise pour le moment.', 'error');
+      message(configured
+        ? 'La vérification anti-abus est indisponible. Vérifiez votre connexion puis rechargez la page.'
+        : 'La collecte n’est pas encore configurée. Aucune réponse ne peut être transmise pour le moment.', 'error');
     }
   }
 
