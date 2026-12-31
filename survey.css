@@ -35,3 +35,20 @@ footer{border-top:1px solid var(--line);display:flex;justify-content:space-betwe
 .status.ok:not(:empty) { background: #e7f6ee; color:#136049; border-color: #a9dac2; border-inline-start-color:#136049; }
 .success { border-color: #c6e0dd; box-shadow: 0 8px 24px rgba(12,107,118,.08); }
 .success:focus-visible { outline: 3px solid #7dbbd2; outline-offset: 3px; }
+
+/* Notification d'échec persistante, explicite, sans double message. */
+.status.error:not(:empty) {
+  position: fixed; top: max(14px,env(safe-area-inset-top)); right: 14px; z-index:100;
+  width:min(440px,calc(100% - 28px)); margin:0; padding:16px 20px;
+  background:#861e2a; color:white; border:2px solid white; border-radius:15px;
+  font-size:1rem; font-weight:650; line-height:1.5; box-shadow:0 12px 36px #35101855;
+  max-height:min(45dvh,360px); overflow:auto;
+}
+.status.error:not(:empty)::before { content:"!  Vérification nécessaire"; display:block; font-size:1.15rem; font-weight:800; margin-bottom:6px; }
+.status.error[data-dismissed="true"]:not(:empty) {
+  position:static; width:auto; max-height:none; margin:8px 0 14px; box-shadow:none;
+}
+.feedback-dismiss { display:block; width:auto; min-height:44px; padding:8px 12px; margin-top:12px; background:white; color:#861e2a; border:1px solid white; }
+.feedback-dismiss:hover:not(:disabled) {background:#fdf0f0;}
+.success { border:2px solid #0c6b76; border-top:6px solid #0c6b76; }
+.success-mark { background:#0c6b76; color:white; }
