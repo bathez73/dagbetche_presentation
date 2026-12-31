@@ -23,6 +23,15 @@
   function message(text, kind = '') {
     status.textContent = text;
     status.className = 'status ' + kind;
+    status.dataset.dismissed = 'false';
+    if (kind === 'error') {
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'feedback-dismiss';
+      close.textContent = 'Fermer la notification';
+      close.addEventListener('click', () => { status.dataset.dismissed = 'true'; close.remove(); });
+      status.append(close);
+    }
   }
   function updateSubmit() { button.disabled = !enabled || !captchaToken || busy; }
   async function init(retry = false) {
