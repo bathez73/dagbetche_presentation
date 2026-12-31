@@ -20,3 +20,18 @@ footer{border-top:1px solid var(--line);display:flex;justify-content:space-betwe
 
 .section-title{font-size:1.12rem;letter-spacing:-.02em;color:var(--brand);margin:27px 2px 0;padding:4px 2px 0}
 .question-grid .notice{margin:0 0 2px}.question-grid textarea{margin-top:9px}.question-grid label.hint{display:block;padding-top:5px;line-height:1.5}
+
+/* Feedback accessible, dans la palette et à proximité de l’action. */
+.status:not(:empty) {
+  background: var(--pale); color: #23555a; border: 1px solid #c6e0dd;
+  border-inline-start: 4px solid var(--brand);
+  border-radius: 12px; padding: 12px 14px; line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.status.error:not(:empty) {
+  background: #fff1ef; color: var(--error); border-color: #eac4bf;
+  border-inline-start-color: var(--error); font-weight: 650;
+}
+.status.ok:not(:empty) { background: #e7f6ee; color:#136049; border-color: #a9dac2; border-inline-start-color:#136049; }
+.success { border-color: #c6e0dd; box-shadow: 0 8px 24px rgba(12,107,118,.08); }
+.success:focus-visible { outline: 3px solid #7dbbd2; outline-offset: 3px; }
